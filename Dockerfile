@@ -7,7 +7,7 @@ COPY banco/pom.xml banco/
 COPY carga/pom.xml carga/
 COPY operador/pom.xml operador/
 COPY ${MODULO}/src ${MODULO}/src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q -pl ${MODULO} -DskipTests package \
+RUN --mount=type=cache,target=/root/.m2,sharing=private mvn -B -q -pl ${MODULO} -DskipTests package \
  && mkdir -p /saida/lib \
  && cp ${MODULO}/target/app.jar /saida/ \
  && if [ -d ${MODULO}/target/lib ]; then cp ${MODULO}/target/lib/*.jar /saida/lib/; fi

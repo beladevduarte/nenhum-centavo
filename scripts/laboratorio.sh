@@ -17,7 +17,13 @@ subir() {
   kind load docker-image --name "$CLUSTER" nenhum-centavo/{banco,carga,operador}:local
   # A CRD vai antes para já existir quando o operador começar.
   kubectl --context "kind-$CLUSTER" apply -f k8s/base/crd.yaml
-  kubectl --context "kind-$CLUSTER" wait --for=condition=Established crd/experimentos.beladevduarte.github.io
+  # O wait dá erro se perguntar antes de o status existir, por isso as tentativas.
+  for tentativa in {1..10}; do
+    kubectl --context "kind-$CLUSTER" wait --for=condition=Established --timeout=30s \
+      crd/experimentos.beladevduarte.github.io && break
+    [ "$tentativa" -lt 10 ] || return 1
+    sleep 1
+  done
   kubectl --context "kind-$CLUSTER" apply -k k8s/local
   $K rollout status statefulset/postgres --timeout=180s
   for d in banco banco-ingenuo operador; do
