@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nenhum-centavo
+resources:
+  - ../base
+  - ingenuo.yaml
+images:
+  - name: nenhum-centavo/banco
+    newTag: local
+  - name: nenhum-centavo/operador
+    newTag: local
+# Senha de laboratório, para um cluster que nasce e morre na sua máquina.
+secretGenerator:
+  - name: postgres
+    literals:
+      - usuario=banco
+      - senha=somente-laboratorio

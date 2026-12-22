@@ -1,0 +1,71 @@
+# O mesmo programa com BANCO_MODO=INGENUO, em outro schema do mesmo PostgreSQL.
+apiVersion: v1
+kind: Service
+metadata:
+  name: banco-ingenuo
+spec:
+  selector:
+    app: banco-ingenuo
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banco-ingenuo
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: banco-ingenuo
+  template:
+    metadata:
+      labels:
+        app: banco-ingenuo
+        camada: api
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: banco
+          image: nenhum-centavo/banco
+          ports:
+            - containerPort: 8080
+          env:
+            - name: BANCO_MODO
+              value: INGENUO
+            - name: SPRING_FLYWAY_DEFAULT_SCHEMA
+              value: ingenuo
+            - name: BANCO_URL
+              value: jdbc:postgresql://postgres:5432/banco?currentSchema=ingenuo&connectTimeout=2&socketTimeout=10
+            - name: BANCO_USUARIO
+              valueFrom:
+                secretKeyRef: {name: postgres, key: usuario}
+            - name: BANCO_SENHA
+              valueFrom:
+                secretKeyRef: {name: postgres, key: senha}
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8080}
+            periodSeconds: 1
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: 8080}
+            periodSeconds: 2
+            timeoutSeconds: 2
+          resources:
+            requests: {cpu: 100m, memory: 320Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,11 @@
+# Apaga um pod inteiro a cada 10 segundos. O Kubernetes repõe.
+apiVersion: beladevduarte.github.io/v1
+kind: Experimento
+metadata:
+  name: 2-pods
+spec:
+  servico: banco
+  alvo: banco
+  golpe: Pod
+  duracaoSegundos: 90
+  intervaloSegundos: 10

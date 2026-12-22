@@ -1,0 +1,96 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: banco
+spec:
+  selector:
+    app: banco
+  ports:
+    - port: 8080
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: banco
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: banco
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banco
+spec:
+  replicas: 3
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: banco
+  template:
+    metadata:
+      labels:
+        app: banco
+        camada: api
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: banco
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: banco
+          image: nenhum-centavo/banco
+          ports:
+            - containerPort: 8080
+          env:
+            - name: BANCO_URL
+              value: jdbc:postgresql://postgres:5432/banco?connectTimeout=2&socketTimeout=10
+            - name: BANCO_USUARIO
+              valueFrom:
+                secretKeyRef: {name: postgres, key: usuario}
+            - name: BANCO_SENHA
+              valueFrom:
+                secretKeyRef: {name: postgres, key: senha}
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8080}
+            periodSeconds: 1
+            failureThreshold: 120
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: 8080}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: 8080}
+            periodSeconds: 2
+            timeoutSeconds: 2
+          lifecycle:
+            preStop:
+              # Tempo para o Service parar de mandar pedidos antes do desligamento.
+              sleep: {seconds: 5}
+          resources:
+            requests: {cpu: 100m, memory: 320Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

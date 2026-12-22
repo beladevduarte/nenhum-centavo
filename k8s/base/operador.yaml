@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: operador
+---
+# Role, e não ClusterRole: o operador só consegue derrubar o que está neste namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: operador
+rules:
+  - apiGroups: [beladevduarte.github.io]
+    resources: [experimentos]
+    verbs: [get, list, watch]
+  - apiGroups: [beladevduarte.github.io]
+    resources: [experimentos/status]
+    verbs: [get, patch, update]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [get, create]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: operador
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: operador
+subjects:
+  - kind: ServiceAccount
+    name: operador
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: operador
+spec:
+  replicas: 1
+  # Dois operadores ao mesmo tempo dariam golpes em dobro.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: operador
+  template:
+    metadata:
+      labels:
+        app: operador
+    spec:
+      serviceAccountName: operador
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: operador
+          image: nenhum-centavo/operador
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: IMAGEM_CARGA
+              value: nenhum-centavo/carga:local
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

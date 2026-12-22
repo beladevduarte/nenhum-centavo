@@ -1,0 +1,11 @@
+# O mesmo ataque do primeiro, contra a versão ingênua. Tem que reprovar.
+apiVersion: beladevduarte.github.io/v1
+kind: Experimento
+metadata:
+  name: 4-controle
+spec:
+  servico: banco-ingenuo
+  alvo: banco-ingenuo
+  golpe: Processo
+  duracaoSegundos: 90
+  intervaloSegundos: 10

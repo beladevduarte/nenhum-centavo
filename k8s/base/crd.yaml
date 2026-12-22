@@ -1,0 +1,82 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: experimentos.beladevduarte.github.io
+spec:
+  group: beladevduarte.github.io
+  scope: Namespaced
+  names:
+    kind: Experimento
+    singular: experimento
+    plural: experimentos
+    shortNames: [exp]
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - {name: Fase, type: string, jsonPath: .status.fase}
+        - {name: Golpes, type: integer, jsonPath: .status.golpes}
+        - {name: Confirmadas, type: integer, jsonPath: .status.confirmadas}
+        - {name: Centavos sumidos, type: integer, jsonPath: .status.centavosSumidos}
+        - {name: Em dobro, type: integer, jsonPath: .status.cobrancasEmDobro}
+        - {name: Veredito, type: string, jsonPath: .status.veredito}
+        - {name: Motivo, type: string, jsonPath: .status.motivo, priority: 1}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [servico, alvo]
+              x-kubernetes-validations:
+                - rule: self == oldSelf
+                  message: Um experimento não muda depois de criado. Crie outro.
+                - rule: self.intervaloSegundos < self.duracaoSegundos
+                  message: O intervalo precisa ser menor que a duração, senão nada é derrubado.
+              properties:
+                servico:
+                  type: string
+                  description: Service que recebe as transferências e responde à auditoria.
+                  pattern: '^[a-z]([-a-z0-9]*[a-z0-9])?$'
+                alvo:
+                  type: string
+                  description: Valor do rótulo app dos pods que serão derrubados.
+                  minLength: 1
+                golpe:
+                  type: string
+                  description: Processo mata com sinal 9 dentro do contêiner. Pod apaga o pod inteiro.
+                  enum: [Processo, Pod]
+                  default: Processo
+                duracaoSegundos:
+                  type: integer
+                  minimum: 10
+                  maximum: 3600
+                  default: 60
+                intervaloSegundos:
+                  type: integer
+                  minimum: 1
+                  default: 10
+                clientes:
+                  type: integer
+                  minimum: 1
+                  maximum: 200
+                  default: 24
+            status:
+              type: object
+              properties:
+                fase: {type: string}
+                inicio: {type: string, format: date-time}
+                ultimoGolpe: {type: string, format: date-time}
+                golpes: {type: integer}
+                confirmadas: {type: integer, format: int64}
+                retentativas: {type: integer, format: int64}
+                semResposta: {type: integer, format: int64}
+                centavosSumidos: {type: integer, format: int64}
+                cobrancasEmDobro: {type: integer, format: int64}
+                confirmadasSumidas: {type: integer, format: int64}
+                veredito: {type: string}
+                motivo: {type: string}

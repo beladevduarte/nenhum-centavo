@@ -1,0 +1,11 @@
+# kill -9 em um servidor a cada 10 segundos.
+apiVersion: beladevduarte.github.io/v1
+kind: Experimento
+metadata:
+  name: 1-servidores
+spec:
+  servico: banco
+  alvo: banco
+  golpe: Processo
+  duracaoSegundos: 90
+  intervaloSegundos: 10

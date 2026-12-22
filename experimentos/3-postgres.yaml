@@ -1,0 +1,11 @@
+# kill -9 nos processos do PostgreSQL. Ele se recupera pelo WAL.
+apiVersion: beladevduarte.github.io/v1
+kind: Experimento
+metadata:
+  name: 3-postgres
+spec:
+  servico: banco
+  alvo: postgres
+  golpe: Processo
+  duracaoSegundos: 90
+  intervaloSegundos: 15
