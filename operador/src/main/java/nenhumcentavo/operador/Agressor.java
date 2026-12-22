@@ -49,8 +49,14 @@ class Agressor {
      */
     private void matarProcessos(String namespace, String pod) {
         try (ExecWatch execucao = kubernetes.pods().inNamespace(namespace).withName(pod)
+                .redirectingError()
                 .exec("sh", "-c", "kill -9 -1")) {
-            execucao.exitCode().get(3, TimeUnit.SECONDS);
+            int codigo = execucao.exitCode().get(3, TimeUnit.SECONDS);
+            // 137 é o próprio comando morrendo junto. Fora isso, o golpe não aconteceu
+            // e não pode entrar na conta.
+            if (codigo > 0 && codigo != 137) {
+                throw new IllegalStateException("kill -9 falhou em " + pod + " com código " + codigo);
+            }
         } catch (ExecutionException | TimeoutException e) {
             // Esperado: o contêiner morre junto com a sessão que mandou matá-lo.
         } catch (InterruptedException e) {

@@ -50,7 +50,7 @@ rodar() {
   for nome in "${nomes[@]}"; do
     $K delete experimento "$nome" --ignore-not-found --cascade=foreground
     $K apply -f "experimentos/$nome.yaml"
-    $K wait --for=jsonpath='{.status.fase}'=Concluido "experimento/$nome" --timeout=600s
+    $K wait --for=jsonpath='{.status.fase}'=Concluido "experimento/$nome" --timeout=420s
   done
   $K get experimentos -o json > resultado/experimentos.json
   $K get experimentos -o wide | tee resultado/experimentos.txt
