@@ -10,14 +10,14 @@ Este projeto responde na prática. Um banco em Java recebe transferências sem p
 
 | Experimento | Golpes | Transferências confirmadas | Dinheiro sumido | Cobranças em dobro | Veredito |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `kill -9` nos servidores | 8 | 13.937 | R$ 0,00 | 0 | Aprovado |
-| Pods apagados | 7 | 3.602 | R$ 0,00 | 0 | Aprovado |
-| `kill -9` no PostgreSQL | 5 | 23.087 | R$ 0,00 | 0 | Aprovado |
-| **Versão ingênua**, `kill -9` nos servidores | 6 | 6.133 | **R$ 527,00** | **20** | **Reprovado** |
+| `kill -9` nos servidores | 8 | 39.373 | R$ 0,00 | 0 | Aprovado |
+| Pods apagados | 8 | 35.449 | R$ 0,00 | 0 | Aprovado |
+| `kill -9` no PostgreSQL | 5 | 151.596 | R$ 0,00 | 0 | Aprovado |
+| **Versão ingênua**, `kill -9` nos servidores | 8 | 56.221 | **R$ 1.070,24** | **41** | **Reprovado** |
 
 A última linha é o controle. É o mesmo programa, no mesmo cluster, sob o mesmo ataque, só que com dois erros comuns: débito e crédito fora de uma transação, e chave do pedido gravada mas nunca consultada. Ele funciona enquanto nada quebra. Se um dia o controle passar no ataque, o CI falha, porque um teste que não acha o erro conhecido não prova nada sobre os outros.
 
-Os quatro experimentos rodam em clusters de verdade, criados com kind, a cada mudança na `main`. Os números variam a cada execução. Os da tabela são [desta aqui](https://github.com/beladevduarte/nenhum-centavo/actions/runs/51137125337).
+Os quatro experimentos rodam em clusters de verdade, criados com kind, a cada mudança na `main`. Os números variam a cada execução. Os da tabela são [desta aqui](https://github.com/beladevduarte/nenhum-centavo/actions/runs/51138625852).
 
 ## Como funciona
 
