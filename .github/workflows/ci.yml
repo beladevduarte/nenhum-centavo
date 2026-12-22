@@ -26,15 +26,19 @@ jobs:
       - run: mvn -B --no-transfer-progress verify
 
   laboratorio:
-    needs: testes
+    name: laboratorio (${{ matrix.experimento }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        experimento: [1-servidores, 2-pods, 3-postgres, 4-controle]
     steps:
       - uses: actions/checkout@v7
       - name: Subir o cluster
         run: bash scripts/laboratorio.sh subir
-      - name: Rodar os experimentos
-        run: bash scripts/laboratorio.sh rodar
+      - name: Rodar o experimento
+        run: bash scripts/laboratorio.sh rodar ${{ matrix.experimento }}
       - name: Resumo
         if: always()
         run: |
@@ -56,5 +60,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: resultado
+          name: resultado-${{ matrix.experimento }}
           path: resultado/
