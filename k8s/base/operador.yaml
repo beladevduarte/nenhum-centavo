@@ -24,6 +24,14 @@ rules:
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [get, create]
+  # A posse da liderança. O Kubernetes não deixa restringir o create por nome.
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [operador]
+    verbs: [get, update, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -37,15 +45,23 @@ subjects:
   - kind: ServiceAccount
     name: operador
 ---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: operador
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: operador
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: operador
 spec:
-  replicas: 1
-  # Dois operadores ao mesmo tempo dariam golpes em dobro.
-  strategy:
-    type: Recreate
+  # Uma trabalha e a outra espera. Quem manda é decidido pelo Lease "operador".
+  replicas: 2
   selector:
     matchLabels:
       app: operador
@@ -55,6 +71,13 @@ spec:
         app: operador
     spec:
       serviceAccountName: operador
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: operador
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -69,6 +92,20 @@ spec:
                   fieldPath: metadata.namespace
             - name: IMAGEM_CARGA
               value: nenhum-centavo/carga:local
+          ports:
+            - {name: saude, containerPort: 8081}
+          startupProbe:
+            httpGet: {path: /saude, port: saude}
+            periodSeconds: 1
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /saude, port: saude}
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: {path: /saude, port: saude}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
           resources:
             requests: {cpu: 50m, memory: 192Mi}
             limits: {memory: 384Mi}

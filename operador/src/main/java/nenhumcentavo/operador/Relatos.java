@@ -6,7 +6,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 final class Relatos {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Cliente(long confirmadas, long recusadas, long semResposta, long retentativas, long confirmadasSumidas) {
+    record Cliente(long confirmadas, long recusadas, long semResposta, long retentativas, long confirmadasSumidas,
+                   long p99Milis, long maiorEsperaMilis) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

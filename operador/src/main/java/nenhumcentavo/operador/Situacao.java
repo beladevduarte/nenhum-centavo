@@ -17,10 +17,15 @@ public class Situacao {
     private Fase fase;
     private String inicio;
     private String ultimoGolpe;
+    /** Quem vai apanhar: anotado antes do golpe, apagado depois da prova. */
+    private String vitima;
+    private String vitimaConteiner;
     private Integer golpes;
     private Long confirmadas;
     private Long retentativas;
     private Long semResposta;
+    private Long p99Milis;
+    private Long maiorEsperaMilis;
     private Long centavosSumidos;
     private Long cobrancasEmDobro;
     private Long confirmadasSumidas;
@@ -49,6 +54,22 @@ public class Situacao {
 
     public void setUltimoGolpe(String ultimoGolpe) {
         this.ultimoGolpe = ultimoGolpe;
+    }
+
+    public String getVitima() {
+        return vitima;
+    }
+
+    public void setVitima(String vitima) {
+        this.vitima = vitima;
+    }
+
+    public String getVitimaConteiner() {
+        return vitimaConteiner;
+    }
+
+    public void setVitimaConteiner(String vitimaConteiner) {
+        this.vitimaConteiner = vitimaConteiner;
     }
 
     public Integer getGolpes() {
@@ -81,6 +102,22 @@ public class Situacao {
 
     public void setSemResposta(Long semResposta) {
         this.semResposta = semResposta;
+    }
+
+    public Long getP99Milis() {
+        return p99Milis;
+    }
+
+    public void setP99Milis(Long p99Milis) {
+        this.p99Milis = p99Milis;
+    }
+
+    public Long getMaiorEsperaMilis() {
+        return maiorEsperaMilis;
+    }
+
+    public void setMaiorEsperaMilis(Long maiorEsperaMilis) {
+        this.maiorEsperaMilis = maiorEsperaMilis;
     }
 
     public Long getCentavosSumidos() {

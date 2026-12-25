@@ -35,9 +35,10 @@ class TarefaDeCargaTest {
     @Test
     void leORelatoDaMensagemDeTermino() {
         var relato = TarefaDeCarga.relato(podTerminado(0,
-                "{\"confirmadas\":10,\"recusadas\":1,\"semResposta\":0,\"retentativas\":4,\"confirmadasSumidas\":2}"));
+                "{\"confirmadas\":10,\"recusadas\":1,\"semResposta\":0,\"retentativas\":4,\"confirmadasSumidas\":2,"
+                + "\"p99Milis\":35,\"maiorEsperaMilis\":4100}"));
 
-        assertEquals(new Relatos.Cliente(10, 1, 0, 4, 2), relato.orElseThrow());
+        assertEquals(new Relatos.Cliente(10, 1, 0, 4, 2, 35, 4100), relato.orElseThrow());
     }
 
     @Test

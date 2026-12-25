@@ -3,6 +3,7 @@ package nenhumcentavo.banco;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.transaction.TransactionException;
@@ -17,6 +18,17 @@ class Erros {
     @ExceptionHandler
     ProblemDetail recusada(Recusa recusa) {
         return ProblemDetail.forStatusAndDetail(recusa.status(), recusa.getMessage());
+    }
+
+    /**
+     * O PostgreSQL recusou os valores e desfez tudo. Repetir daria no mesmo,
+     * então não pode ser 503.
+     */
+    @ExceptionHandler
+    ProblemDetail valoresInvalidos(DataIntegrityViolationException erro) {
+        log.warn("Pedido recusado pelo banco de dados: {}", erro.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT,
+                "Os valores do pedido não podem ser gravados.");
     }
 
     /**

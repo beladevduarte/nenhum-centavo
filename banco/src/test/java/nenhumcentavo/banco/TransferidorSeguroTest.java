@@ -10,13 +10,17 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @Import(BancoDeTeste.class)
@@ -28,6 +32,8 @@ class TransferidorSeguroTest {
     Auditor auditor;
     @Autowired
     JdbcClient jdbc;
+    @Autowired
+    TransactionTemplate transacao;
 
     long ana;
     long bia;
@@ -122,9 +128,65 @@ class TransferidorSeguroTest {
     @Test
     void auditoriaPercebeLancamentoApagado() {
         transferidor.transferir(new Pedido(UUID.randomUUID(), ana, bia, 100L));
-        jdbc.sql("delete from lancamento where valor < 0").update();
+        jdbc.sql("alter table lancamento disable trigger lancamento_so_cresce").update();
+        try {
+            jdbc.sql("delete from lancamento where valor < 0").update();
+        } finally {
+            jdbc.sql("alter table lancamento enable trigger lancamento_so_cresce").update();
+        }
 
         assertThat(auditor.auditar().transferenciasTortas()).isEqualTo(1);
+    }
+
+    @Test
+    void oLivroNaoAceitaCorrecaoNemExclusao() {
+        transferidor.transferir(new Pedido(UUID.randomUUID(), ana, bia, 100L));
+
+        for (String comando : List.of(
+                "update lancamento set valor = valor * 2", "delete from lancamento",
+                "update transferencia set valor = 1", "delete from transferencia")) {
+            assertThatThrownBy(() -> jdbc.sql(comando).update()).hasStackTraceContaining("só aceita inclusões");
+        }
+        conferirLivro(1);
+    }
+
+    @Test
+    void contaTravadaPorOutroNaoSeguraOPedidoParaSempre() {
+        transacao.executeWithoutResult(status -> {
+            jdbc.sql("select id from conta where id = :id for update").param("id", ana).query(Long.class).single();
+
+            try (var outro = Executors.newSingleThreadExecutor()) {
+                var pedido = outro.submit(
+                        () -> transferidor.transferir(new Pedido(UUID.randomUUID(), ana, bia, 100L)));
+                assertThatThrownBy(() -> pedido.get(10, TimeUnit.SECONDS)).hasStackTraceContaining("lock timeout");
+            }
+        });
+        conferirLivro(0);
+    }
+
+    /** O servidor congela depois de mexer nos saldos e antes do commit. */
+    @Test
+    void servidorCongeladoSoltaAsContasENaoGravaAoAcordar() {
+        Pedido congelado = new Pedido(UUID.randomUUID(), ana, bia, 1_000L);
+
+        assertThatThrownBy(() -> transacao.executeWithoutResult(status -> {
+            transferidor.transferir(congelado);
+            dormir(4_500);
+        })).isInstanceOfAny(TransactionException.class, DataAccessException.class);
+
+        conferirLivro(0);
+        // O cliente repete a mesma chave em outro servidor e a transferência acontece uma vez.
+        assertThat(transferidor.transferir(congelado).repetida()).isFalse();
+        assertThat(saldo(ana)).isEqualTo(9_000);
+        conferirLivro(1);
+    }
+
+    private static void dormir(long milis) {
+        try {
+            Thread.sleep(milis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void conferirLivro(long transferencias) {

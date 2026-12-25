@@ -30,6 +30,7 @@ class TransferidorSeguro implements Transferidor {
             throw Recusa.mesmaConta();
         }
 
+        limitarEsperas();
         travarContas(pedido);
 
         // Se outra réplica estiver gravando a mesma chave, o insert espera ela
@@ -69,6 +70,21 @@ class TransferidorSeguro implements Transferidor {
         lancar(nova.get(), pedido.destino(), pedido.centavos());
 
         return new Recibo(pedido.chave(), pedido.origem(), pedido.destino(), pedido.centavos(), false);
+    }
+
+    /**
+     * Um servidor pode congelar com a transação aberta e as contas travadas.
+     * Depois de três segundos parado, o PostgreSQL encerra a transação dele e
+     * solta as contas. Quando o servidor acordar, o commit falha e nada fica
+     * pela metade. Os limites valem só para esta transação.
+     */
+    private void limitarEsperas() {
+        jdbc.sql("""
+                select set_config('lock_timeout', '2s', true),
+                       set_config('idle_in_transaction_session_timeout', '3s', true)
+                """)
+                .query((linha, n) -> linha.getString(1))
+                .single();
     }
 
     /**

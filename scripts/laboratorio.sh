@@ -44,7 +44,7 @@ conferir() {
 
 rodar() {
   local nomes=("$@") falhas=0
-  if [ $# -eq 0 ]; then nomes=(1-servidores 2-pods 3-postgres 4-controle); fi
+  if [ $# -eq 0 ]; then nomes=(1-servidores 2-pods 3-postgres 4-controle 5-congelados 6-operador); fi
   mkdir -p resultado
   # Um de cada vez: eles dividem o mesmo cluster e um atrapalharia o outro.
   for nome in "${nomes[@]}"; do
