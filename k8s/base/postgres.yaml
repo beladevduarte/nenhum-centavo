@@ -4,6 +4,9 @@ metadata:
   name: postgres
 spec:
   clusterIP: None
+  # O nome continua no DNS durante o reinício. Se sumisse, o Java guardaria a
+  # falha por dez segundos e o banco demoraria mais para reconectar.
+  publishNotReadyAddresses: true
   selector:
     app: postgres
   ports:
