@@ -1,0 +1,12 @@
+# Congela um servidor por 6 segundos, com transações abertas, e o solta depois.
+apiVersion: beladevduarte.github.io/v1
+kind: Experimento
+metadata:
+  name: 5-congelados
+spec:
+  servico: banco
+  alvo: banco
+  golpe: Pausa
+  pausaSegundos: 6
+  duracaoSegundos: 90
+  intervaloSegundos: 10

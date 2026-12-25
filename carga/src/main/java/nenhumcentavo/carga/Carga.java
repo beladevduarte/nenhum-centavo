@@ -46,6 +46,7 @@ public class Carga {
             }
 
             Queue<UUID> confirmadas = new ConcurrentLinkedQueue<>();
+            Queue<Long> esperas = new ConcurrentLinkedQueue<>();
             AtomicLong recusadas = new AtomicLong();
             AtomicLong semResposta = new AtomicLong();
             Instant fim = Instant.now().plus(duracao);
@@ -57,9 +58,14 @@ public class Carga {
                     int origem = sorteio.nextInt(ids.size());
                     int destino = (origem + 1 + sorteio.nextInt(ids.size() - 1)) % ids.size();
                     UUID chave = UUID.randomUUID();
+                    long comeco = System.nanoTime();
                     switch (cliente.transferir(chave, ids.get(origem), ids.get(destino),
                             sorteio.nextLong(1, 5_001), limite)) {
-                        case CONFIRMADA -> confirmadas.add(chave);
+                        case CONFIRMADA -> {
+                            confirmadas.add(chave);
+                            // Do primeiro envio até a confirmação, com todas as tentativas no meio.
+                            esperas.add(Duration.ofNanos(System.nanoTime() - comeco).toMillis());
+                        }
                         case RECUSADA -> recusadas.incrementAndGet();
                         case DESCONHECIDA -> semResposta.incrementAndGet();
                     }
@@ -81,8 +87,18 @@ public class Carga {
                 return null;
             });
 
-            return new Resultado(confirmadas.size(), recusadas.get(), semResposta.get(), retentativas, sumidas.get());
+            List<Long> ordenadas = esperas.stream().sorted().toList();
+            return new Resultado(confirmadas.size(), recusadas.get(), semResposta.get(), retentativas, sumidas.get(),
+                    percentil(ordenadas, 99), percentil(ordenadas, 100));
         }
+    }
+
+    /** O menor valor que cobre pelo menos essa porcentagem das esperas. */
+    static long percentil(List<Long> ordenadas, int porcento) {
+        if (ordenadas.isEmpty()) {
+            return 0;
+        }
+        return ordenadas.get(Math.ceilDiv(ordenadas.size() * porcento, 100) - 1);
     }
 
     private static void emParalelo(int quantos, Callable<Void> tarefa)

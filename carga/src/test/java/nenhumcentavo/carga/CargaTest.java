@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.LongStream;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -86,6 +87,23 @@ class CargaTest {
 
         assertTrue(resultado.confirmadas() > 0);
         assertEquals(resultado.confirmadas(), resultado.confirmadasSumidas());
+    }
+
+    @Test
+    void percentilCobreAParteCertaDasEsperas() {
+        List<Long> esperas = LongStream.rangeClosed(1, 200).boxed().toList();
+
+        assertEquals(198, Carga.percentil(esperas, 99));
+        assertEquals(200, Carga.percentil(esperas, 100));
+        assertEquals(7, Carga.percentil(List.of(7L), 99));
+        assertEquals(0, Carga.percentil(List.of(), 99));
+    }
+
+    @Test
+    void oRelatoSaiEmUmaLinhaDeJson() {
+        assertEquals("{\"confirmadas\":1,\"recusadas\":2,\"semResposta\":3,\"retentativas\":4,"
+                + "\"confirmadasSumidas\":5,\"p99Milis\":6,\"maiorEsperaMilis\":7}",
+                new Resultado(1, 2, 3, 4, 5, 6, 7).json());
     }
 
     private static void responder(HttpExchange troca, int status) throws IOException {

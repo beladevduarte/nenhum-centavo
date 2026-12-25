@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class JuizTest {
 
-    static final Relatos.Cliente CLIENTE_SATISFEITO = new Relatos.Cliente(100, 0, 0, 7, 0);
+    static final Relatos.Cliente CLIENTE_SATISFEITO = new Relatos.Cliente(100, 0, 0, 7, 0, 20, 900);
     static final Relatos.Banco LIVRO_FECHADO = new Relatos.Banco(100, 5_000, 5_000, 0, 0, 0);
 
     @Test
@@ -39,13 +39,13 @@ class JuizTest {
     @Test
     void confirmacaoFalsaReprova() {
         assertEquals(Veredito.Reprovado,
-                Juiz.julgar(5, new Relatos.Cliente(100, 0, 0, 7, 1), LIVRO_FECHADO).veredito());
+                Juiz.julgar(5, new Relatos.Cliente(100, 0, 0, 7, 1, 20, 900), LIVRO_FECHADO).veredito());
     }
 
     @Test
     void semGolpeOuSemTransferenciaNaoProvaNada() {
         assertEquals(Veredito.Inconclusivo, Juiz.julgar(0, CLIENTE_SATISFEITO, LIVRO_FECHADO).veredito());
         assertEquals(Veredito.Inconclusivo,
-                Juiz.julgar(5, new Relatos.Cliente(0, 0, 0, 0, 0), LIVRO_FECHADO).veredito());
+                Juiz.julgar(5, new Relatos.Cliente(0, 0, 0, 0, 0, 0, 0), LIVRO_FECHADO).veredito());
     }
 }

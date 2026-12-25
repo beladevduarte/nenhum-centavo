@@ -3,7 +3,9 @@ package nenhumcentavo.banco;
 import java.net.URI;
 import java.util.UUID;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -19,7 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class BancoController {
 
-    record NovaConta(@NotBlank String titular, @NotNull @PositiveOrZero Long centavos) {
+    /** Dez trilhões de reais. Deixa folga para somar todas as contas sem estourar. */
+    private static final long SALDO_MAXIMO = 1_000_000_000_000_000L;
+
+    record NovaConta(@NotBlank String titular, @NotNull @PositiveOrZero @Max(SALDO_MAXIMO) Long centavos) {
     }
 
     record Conta(long id, String titular, long centavos) {
@@ -28,11 +33,14 @@ class BancoController {
     private final JdbcClient jdbc;
     private final Transferidor transferidor;
     private final Auditor auditor;
+    private final MeterRegistry metricas;
 
-    BancoController(JdbcClient jdbc, Transferidor transferidor, Auditor auditor) {
+    BancoController(JdbcClient jdbc, Transferidor transferidor, Auditor auditor,
+                    MeterRegistry metricas) {
         this.jdbc = jdbc;
         this.transferidor = transferidor;
         this.auditor = auditor;
+        this.metricas = metricas;
     }
 
     @PostMapping("/contas")
@@ -60,8 +68,19 @@ class BancoController {
 
     @PostMapping("/transferencias")
     ResponseEntity<Recibo> transferir(@Valid @RequestBody Pedido pedido) {
-        Recibo recibo = transferidor.transferir(pedido);
+        Recibo recibo;
+        try {
+            recibo = transferidor.transferir(pedido);
+        } catch (Recusa recusa) {
+            contar("recusada");
+            throw recusa;
+        }
+        contar(recibo.repetida() ? "repetida" : "nova");
         return ResponseEntity.status(recibo.repetida() ? HttpStatus.OK : HttpStatus.CREATED).body(recibo);
+    }
+
+    private void contar(String resultado) {
+        metricas.counter("banco.transferencias", "resultado", resultado).increment();
     }
 
     @GetMapping("/transferencias/{chave}")

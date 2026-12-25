@@ -20,6 +20,7 @@ spec:
         - {name: Fase, type: string, jsonPath: .status.fase}
         - {name: Golpes, type: integer, jsonPath: .status.golpes}
         - {name: Confirmadas, type: integer, jsonPath: .status.confirmadas}
+        - {name: Maior espera ms, type: integer, jsonPath: .status.maiorEsperaMilis}
         - {name: Centavos sumidos, type: integer, jsonPath: .status.centavosSumidos}
         - {name: Em dobro, type: integer, jsonPath: .status.cobrancasEmDobro}
         - {name: Veredito, type: string, jsonPath: .status.veredito}
@@ -37,6 +38,8 @@ spec:
                   message: Um experimento não muda depois de criado. Crie outro.
                 - rule: self.intervaloSegundos < self.duracaoSegundos
                   message: O intervalo precisa ser menor que a duração, senão nada é derrubado.
+                - rule: self.golpe != 'Pausa' || self.pausaSegundos < self.intervaloSegundos
+                  message: A pausa precisa ser menor que o intervalo entre os golpes.
               properties:
                 servico:
                   type: string
@@ -48,8 +51,8 @@ spec:
                   minLength: 1
                 golpe:
                   type: string
-                  description: Processo mata com sinal 9 dentro do contêiner. Pod apaga o pod inteiro.
-                  enum: [Processo, Pod]
+                  description: Processo mata com sinal 9 dentro do contêiner. Pod apaga o pod inteiro. Pausa congela os processos e depois os solta.
+                  enum: [Processo, Pod, Pausa]
                   default: Processo
                 duracaoSegundos:
                   type: integer
@@ -60,6 +63,12 @@ spec:
                   type: integer
                   minimum: 1
                   default: 10
+                pausaSegundos:
+                  type: integer
+                  description: Quanto dura cada congelamento. Só vale para Pausa.
+                  minimum: 1
+                  maximum: 10
+                  default: 6
                 clientes:
                   type: integer
                   minimum: 1
@@ -71,10 +80,14 @@ spec:
                 fase: {type: string}
                 inicio: {type: string, format: date-time}
                 ultimoGolpe: {type: string, format: date-time}
+                vitima: {type: string}
+                vitimaConteiner: {type: string}
                 golpes: {type: integer}
                 confirmadas: {type: integer, format: int64}
                 retentativas: {type: integer, format: int64}
                 semResposta: {type: integer, format: int64}
+                p99Milis: {type: integer, format: int64}
+                maiorEsperaMilis: {type: integer, format: int64}
                 centavosSumidos: {type: integer, format: int64}
                 cobrancasEmDobro: {type: integer, format: int64}
                 confirmadasSumidas: {type: integer, format: int64}

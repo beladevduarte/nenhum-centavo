@@ -1,0 +1,11 @@
+# kill -9 no próprio operador. Quem retomar tem que contar os golpes certo e dar o veredito.
+apiVersion: beladevduarte.github.io/v1
+kind: Experimento
+metadata:
+  name: 6-operador
+spec:
+  servico: banco
+  alvo: operador
+  golpe: Processo
+  duracaoSegundos: 90
+  intervaloSegundos: 15

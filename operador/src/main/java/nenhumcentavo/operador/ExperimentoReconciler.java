@@ -1,21 +1,17 @@
 package nenhumcentavo.operador;
 
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.net.http.HttpResponse.BodyHandlers;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
 import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import io.fabric8.kubernetes.api.model.Pod;
-import io.fabric8.kubernetes.client.utils.Serialization;
 import io.javaoperatorsdk.operator.api.reconciler.Context;
 import io.javaoperatorsdk.operator.api.reconciler.Reconciler;
 import io.javaoperatorsdk.operator.api.reconciler.UpdateControl;
+import nenhumcentavo.operador.Agressor.Desfecho;
+import nenhumcentavo.operador.Agressor.Vitima;
 import nenhumcentavo.operador.Situacao.Fase;
 import nenhumcentavo.operador.Situacao.Veredito;
 import org.slf4j.Logger;
@@ -25,6 +21,11 @@ import org.slf4j.LoggerFactory;
  * Preparando → Atacando → Conferindo → Concluido.
  *
  * Cada chamada dá no máximo um passo, grava onde parou e marca a próxima.
+ *
+ * O golpe usa dois passos: primeiro anota quem vai apanhar, depois bate. Se o
+ * operador morrer entre um e outro, o próximo lê a anotação, vê se a vítima já
+ * caiu e não perde nem repete a conta. É a mesma ideia da chave do pedido no
+ * banco.
  */
 class ExperimentoReconciler implements Reconciler<Experimento> {
 
@@ -33,11 +34,14 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
 
     private final Agressor agressor;
     private final TarefaDeCarga carga;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    private final Auditoria auditoria;
+    private final Clock relogio;
 
-    ExperimentoReconciler(Agressor agressor, TarefaDeCarga carga) {
+    ExperimentoReconciler(Agressor agressor, TarefaDeCarga carga, Auditoria auditoria, Clock relogio) {
         this.agressor = agressor;
         this.carga = carga;
+        this.auditoria = auditoria;
+        this.relogio = relogio;
     }
 
     @Override
@@ -56,7 +60,7 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
     private UpdateControl<Experimento> preparar(Experimento experimento, Situacao situacao) {
         carga.criar(experimento);
         if (situacao.getInicio() == null) {
-            situacao.setInicio(Instant.now().toString());
+            situacao.setInicio(relogio.instant().toString());
             situacao.setGolpes(0);
         }
         if (passouDoPrazo(experimento, situacao)) {
@@ -68,16 +72,23 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
         }
         log.info("{}: carga em andamento, começando o ataque", experimento.getMetadata().getName());
         situacao.setFase(Fase.Atacando);
-        situacao.setInicio(Instant.now().toString());
+        situacao.setInicio(relogio.instant().toString());
         return gravar(experimento, situacao, Duration.ofSeconds(experimento.getSpec().getIntervaloSegundos()));
     }
 
-    private UpdateControl<Experimento> atacar(Experimento experimento, Situacao situacao) {
+    private UpdateControl<Experimento> atacar(Experimento experimento, Situacao situacao)
+            throws InterruptedException {
         Especificacao spec = experimento.getSpec();
         Duration intervalo = Duration.ofSeconds(spec.getIntervaloSegundos());
-        Instant agora = Instant.now();
+        Instant agora = relogio.instant();
         Instant inicio = Instant.parse(situacao.getInicio());
 
+        if (passouDoPrazo(experimento, situacao)) {
+            return encerrar(experimento, situacao, Veredito.Inconclusivo, "Não foi possível terminar o ataque");
+        }
+        if (situacao.getVitima() != null) {
+            return bater(experimento, situacao);
+        }
         if (agora.isAfter(inicio.plusSeconds(spec.getDuracaoSegundos()))) {
             situacao.setFase(Fase.Conferindo);
             return gravar(experimento, situacao, Duration.ofSeconds(1));
@@ -89,15 +100,33 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
             return UpdateControl.<Experimento>noUpdate().rescheduleAfter(falta);
         }
 
-        Optional<String> atingido = agressor.golpear(
-                experimento.getMetadata().getNamespace(), spec.getAlvo(), spec.getGolpe());
-        if (atingido.isEmpty()) {
+        Optional<Vitima> vitima = agressor.escolher(experimento.getMetadata().getNamespace(), spec.getAlvo());
+        if (vitima.isEmpty()) {
             return UpdateControl.<Experimento>noUpdate().rescheduleAfter(Duration.ofSeconds(1));
         }
-        situacao.setGolpes(situacao.getGolpes() + 1);
-        situacao.setUltimoGolpe(Instant.now().toString());
-        log.info("{}: golpe {} em {}", experimento.getMetadata().getName(), situacao.getGolpes(), atingido.get());
-        return gravar(experimento, situacao, intervalo);
+        situacao.setVitima(vitima.get().pod());
+        situacao.setVitimaConteiner(vitima.get().conteiner());
+        situacao.setUltimoGolpe(agora.toString());
+        return UpdateControl.patchStatus(soStatus(experimento, situacao)).reschedule();
+    }
+
+    private UpdateControl<Experimento> bater(Experimento experimento, Situacao situacao)
+            throws InterruptedException {
+        String nome = experimento.getMetadata().getName();
+        Vitima vitima = new Vitima(situacao.getVitima(), situacao.getVitimaConteiner());
+        Desfecho desfecho = agressor.golpear(
+                experimento.getMetadata().getNamespace(), vitima, experimento.getSpec());
+        if (desfecho == Desfecho.Incerto) {
+            log.warn("{}: sem prova do golpe em {}, tentando de novo", nome, vitima.pod());
+            return UpdateControl.<Experimento>noUpdate().rescheduleAfter(Duration.ofSeconds(1));
+        }
+        if (desfecho == Desfecho.Acertou) {
+            situacao.setGolpes(situacao.getGolpes() + 1);
+            log.info("{}: golpe {} em {}", nome, situacao.getGolpes(), vitima.pod());
+        }
+        situacao.setVitima(null);
+        situacao.setVitimaConteiner(null);
+        return UpdateControl.patchStatus(soStatus(experimento, situacao)).reschedule();
     }
 
     private UpdateControl<Experimento> conferir(Experimento experimento, Situacao situacao)
@@ -114,7 +143,7 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
         if (cliente.isEmpty()) {
             return encerrar(experimento, situacao, Veredito.Inconclusivo, "A carga falhou, veja o log do Job");
         }
-        Optional<Relatos.Banco> banco = auditar(experimento.getSpec().getServico());
+        Optional<Relatos.Banco> banco = auditoria.pedir(experimento.getSpec().getServico());
         if (banco.isEmpty()) {
             return UpdateControl.<Experimento>noUpdate().rescheduleAfter(Duration.ofSeconds(2));
         }
@@ -123,28 +152,16 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
         situacao.setRetentativas(cliente.get().retentativas());
         situacao.setSemResposta(cliente.get().semResposta());
         situacao.setConfirmadasSumidas(cliente.get().confirmadasSumidas());
+        situacao.setP99Milis(cliente.get().p99Milis());
+        situacao.setMaiorEsperaMilis(cliente.get().maiorEsperaMilis());
         situacao.setCentavosSumidos(banco.get().centavosSumidos());
         situacao.setCobrancasEmDobro(banco.get().cobrancasEmDobro());
         Juiz.Sentenca sentenca = Juiz.julgar(situacao.getGolpes(), cliente.get(), banco.get());
         return encerrar(experimento, situacao, sentenca.veredito(), sentenca.motivo());
     }
 
-    private Optional<Relatos.Banco> auditar(String servico) throws InterruptedException {
-        HttpRequest pedido = HttpRequest.newBuilder(URI.create("http://" + servico + ":8080/auditoria"))
-                .timeout(Duration.ofSeconds(30)).build();
-        try {
-            HttpResponse<String> resposta = http.send(pedido, BodyHandlers.ofString());
-            return resposta.statusCode() == 200
-                    ? Optional.of(Serialization.unmarshal(resposta.body(), Relatos.Banco.class))
-                    : Optional.empty();
-        } catch (IOException e) {
-            log.info("Auditoria ainda indisponível em {}: {}", servico, e.toString());
-            return Optional.empty();
-        }
-    }
-
-    private static boolean passouDoPrazo(Experimento experimento, Situacao situacao) {
-        return Instant.now().isAfter(Instant.parse(situacao.getInicio())
+    private boolean passouDoPrazo(Experimento experimento, Situacao situacao) {
+        return relogio.instant().isAfter(Instant.parse(situacao.getInicio())
                 .plusSeconds(experimento.getSpec().getDuracaoSegundos()).plus(PRAZO_EXTRA));
     }
 
@@ -154,6 +171,8 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
         situacao.setFase(Fase.Concluido);
         situacao.setVeredito(veredito);
         situacao.setMotivo(motivo);
+        situacao.setVitima(null);
+        situacao.setVitimaConteiner(null);
         return UpdateControl.patchStatus(soStatus(experimento, situacao));
     }
 

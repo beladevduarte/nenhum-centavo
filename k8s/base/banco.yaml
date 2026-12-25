@@ -54,8 +54,14 @@ spec:
         - name: banco
           image: nenhum-centavo/banco
           ports:
-            - containerPort: 8080
+            - {name: api, containerPort: 8080}
+            # Métricas do Prometheus. Fica fora do Service e da política de rede.
+            - {name: gestao, containerPort: 8081}
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "8081"
+            - name: LOGGING_STRUCTURED_FORMAT_CONSOLE
+              value: ecs
             - name: BANCO_URL
               value: jdbc:postgresql://postgres:5432/banco?connectTimeout=2&socketTimeout=10
             - name: BANCO_USUARIO
@@ -65,15 +71,15 @@ spec:
               valueFrom:
                 secretKeyRef: {name: postgres, key: senha}
           startupProbe:
-            httpGet: {path: /actuator/health/liveness, port: 8080}
+            httpGet: {path: /livez, port: 8080}
             periodSeconds: 1
             failureThreshold: 120
           livenessProbe:
-            httpGet: {path: /actuator/health/liveness, port: 8080}
+            httpGet: {path: /livez, port: 8080}
             periodSeconds: 5
             timeoutSeconds: 3
           readinessProbe:
-            httpGet: {path: /actuator/health/readiness, port: 8080}
+            httpGet: {path: /readyz, port: 8080}
             periodSeconds: 2
             timeoutSeconds: 2
           lifecycle:

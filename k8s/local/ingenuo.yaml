@@ -35,6 +35,10 @@ spec:
           ports:
             - containerPort: 8080
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "8081"
+            - name: LOGGING_STRUCTURED_FORMAT_CONSOLE
+              value: ecs
             - name: BANCO_MODO
               value: INGENUO
             - name: SPRING_FLYWAY_DEFAULT_SCHEMA
@@ -48,11 +52,11 @@ spec:
               valueFrom:
                 secretKeyRef: {name: postgres, key: senha}
           startupProbe:
-            httpGet: {path: /actuator/health/liveness, port: 8080}
+            httpGet: {path: /livez, port: 8080}
             periodSeconds: 1
             failureThreshold: 120
           readinessProbe:
-            httpGet: {path: /actuator/health/readiness, port: 8080}
+            httpGet: {path: /readyz, port: 8080}
             periodSeconds: 2
             timeoutSeconds: 2
           resources:

@@ -17,13 +17,37 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 25
           cache: maven
+      - run: shellcheck scripts/*.sh
       - run: mvn -B --no-transfer-progress verify
+
+  imagens:
+    name: imagens (${{ matrix.modulo }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        modulo: [banco, carga, operador]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: docker build --build-arg MODULO=${{ matrix.modulo }} -t nenhum-centavo/${{ matrix.modulo }}:local .
+      - name: Procurar falhas de segurança conhecidas que já têm correção
+        uses: anchore/scan-action@e1165082ffb1fe366ebaf02d8526e7c4989ea9d2 # v7
+        with:
+          image: nenhum-centavo/${{ matrix.modulo }}:local
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table
 
   laboratorio:
     name: laboratorio (${{ matrix.experimento }})
@@ -32,9 +56,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        experimento: [1-servidores, 2-pods, 3-postgres, 4-controle]
+        experimento: [1-servidores, 2-pods, 3-postgres, 4-controle, 5-congelados, 6-operador]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Subir o cluster
         run: bash scripts/laboratorio.sh subir
       - name: Rodar o experimento
@@ -50,14 +76,22 @@ jobs:
           mkdir -p resultado
           K="kubectl --context kind-nenhum-centavo -n nenhum-centavo"
           $K get events --sort-by=.lastTimestamp > resultado/eventos.txt || true
-          $K logs deployment/operador --tail=-1 > resultado/operador.log || true
+          # O log de quem morreu está em --previous, e no experimento 6 é ele que interessa.
+          for pod in $($K get pods -l app=operador -o name); do
+            $K logs "$pod" --tail=-1 --prefix >> resultado/operador.log || true
+            $K logs "$pod" --tail=-1 --prefix --previous >> resultado/operador-anterior.log || true
+          done
+          $K get lease operador -o yaml > resultado/lideranca.yaml || true
+          for pod in $($K get pods -l app=banco -o name); do
+            $K exec "$pod" -- wget -qO- http://localhost:8081/actuator/prometheus >> resultado/metricas.txt || true
+          done
           $K logs statefulset/postgres --tail=-1 > resultado/postgres.log || true
           $K logs -l app=banco --tail=200 --prefix > resultado/banco.log || true
           $K logs -l app=banco-ingenuo --tail=200 --prefix > resultado/ingenuo.log || true
           $K logs -l app=carga --tail=200 --prefix > resultado/carga.log || true
           $K describe pods > resultado/describe.txt || true
           tail -n 60 resultado/operador.log
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: resultado-${{ matrix.experimento }}

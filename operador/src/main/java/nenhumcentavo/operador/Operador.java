@@ -1,21 +1,39 @@
 package nenhumcentavo.operador;
 
+import java.io.IOException;
+import java.time.Clock;
+
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import io.javaoperatorsdk.operator.Operator;
+import io.javaoperatorsdk.operator.RuntimeInfo;
+import io.javaoperatorsdk.operator.api.config.LeaderElectionConfigurationBuilder;
 import io.javaoperatorsdk.operator.processing.retry.GenericRetry;
 
 public class Operador {
 
-    public static void main(String[] args) {
+    private static final int PORTA_DE_SAUDE = 8081;
+
+    public static void main(String[] args) throws IOException {
         String namespace = obrigatoria("NAMESPACE");
         String imagemDaCarga = obrigatoria("IMAGEM_CARGA");
 
         KubernetesClient kubernetes = new KubernetesClientBuilder().build();
-        Operator operador = new Operator(config -> config.withKubernetesClient(kubernetes));
+        // Duas réplicas, uma trabalhando. Se a líder morrer, a outra assume.
+        Operator operador = new Operator(config -> config
+                .withKubernetesClient(kubernetes)
+                .withLeaderElectionConfiguration(
+                        LeaderElectionConfigurationBuilder.aLeaderElectionConfiguration("operador")
+                                .withLeaseNamespace(namespace)
+                                .build()));
         operador.register(
-                new ExperimentoReconciler(new Agressor(kubernetes), new TarefaDeCarga(kubernetes, imagemDaCarga)),
+                new ExperimentoReconciler(new Agressor(kubernetes), new TarefaDeCarga(kubernetes, imagemDaCarga),
+                        new Auditoria(), Clock.systemUTC()),
                 config -> config.settingNamespace(namespace).withRetry(insistir()));
+        operador.installShutdownHook();
+
+        RuntimeInfo estado = new RuntimeInfo(operador);
+        Saude.servir(PORTA_DE_SAUDE, () -> estado.isStarted() && estado.allEventSourcesAreHealthy());
         operador.start();
     }
 
