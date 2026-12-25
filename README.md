@@ -8,16 +8,20 @@ Este projeto responde na prática. Um banco em Java recebe transferências sem p
 
 ## Resultado
 
-| Experimento | Golpes | Transferências confirmadas | Dinheiro sumido | Cobranças em dobro | Veredito |
-| --- | ---: | ---: | ---: | ---: | --- |
-| `kill -9` nos servidores | 8 | 39.373 | R$ 0,00 | 0 | Aprovado |
-| Pods apagados | 8 | 35.449 | R$ 0,00 | 0 | Aprovado |
-| `kill -9` no PostgreSQL | 5 | 151.596 | R$ 0,00 | 0 | Aprovado |
-| **Versão ingênua**, `kill -9` nos servidores | 8 | 56.221 | **R$ 1.070,24** | **41** | **Reprovado** |
+| Experimento | Golpes | Transferências confirmadas | Maior espera de um cliente | Dinheiro sumido | Cobranças em dobro | Veredito |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `kill -9` nos servidores | 8 | 40.443 | 7,3 s | R$ 0,00 | 0 | Aprovado |
+| Pods apagados | 8 | 32.689 | 2,0 s | R$ 0,00 | 0 | Aprovado |
+| `kill -9` no PostgreSQL | 3 | 52.308 | 31,4 s | R$ 0,00 | 0 | Aprovado |
+| Servidores congelados por 6 s | 8 | 31.433 | 6,5 s | R$ 0,00 | 0 | Aprovado |
+| Pods do próprio operador apagados | 5 | 135.828 | 0,8 s | R$ 0,00 | 0 | Aprovado |
+| **Versão ingênua**, `kill -9` nos servidores | 8 | 35.857 | 4,3 s | **R$ 803,88** | **38** | **Reprovado** |
+
+A maior espera conta do primeiro envio até a confirmação, com todas as tentativas no meio. É o preço da queda para quem está do outro lado: demora, mas ninguém fica sem resposta e nada some.
 
 A última linha é o controle. É o mesmo programa, em um cluster igual, sob o mesmo ataque, só que com dois erros comuns: débito e crédito fora de uma transação, e chave do pedido gravada mas nunca consultada. Ele funciona enquanto nada quebra. Se um dia o controle passar no ataque, o CI falha, porque um teste que não acha o erro conhecido não prova nada sobre os outros.
 
-Os quatro experimentos rodam em clusters de verdade, criados com kind, a cada mudança na `main`. Os números variam a cada execução. Os da tabela são [desta aqui](https://github.com/beladevduarte/nenhum-centavo/actions/runs/51138625852).
+Os seis experimentos rodam em clusters de verdade, criados com kind, a cada mudança na `main`. Os números variam a cada execução. Os da tabela são [desta aqui](https://github.com/beladevduarte/nenhum-centavo/actions/runs/51859659943).
 
 ## Como funciona
 
@@ -30,6 +34,7 @@ flowchart LR
     C -- transferências --> B[Banco<br/>3 réplicas]
     B --> P[(PostgreSQL)]
     O -- auditoria --> B
+    R[Operador reserva] -. assume se o líder cair .-> O
     O -- veredito --> E
 ```
 
@@ -49,7 +54,7 @@ metadata:
 spec:
   servico: banco          # quem recebe as transferências
   alvo: banco             # quem apanha
-  golpe: Processo         # kill -9 no contêiner, ou Pod para apagar o pod
+  golpe: Processo         # kill -9. Também há Pod (apaga) e Pausa (congela)
   duracaoSegundos: 90
   intervaloSegundos: 10
 ```
@@ -61,7 +66,7 @@ Precisa de Docker, [kind](https://kind.sigs.k8s.io) e kubectl, com uns 6 GB de m
 ```bash
 scripts/laboratorio.sh subir               # cria o cluster e instala tudo
 scripts/laboratorio.sh rodar 1-servidores  # roda um experimento
-scripts/laboratorio.sh rodar               # roda os quatro
+scripts/laboratorio.sh rodar               # roda os seis
 scripts/laboratorio.sh descer              # apaga o cluster
 ```
 
@@ -83,23 +88,42 @@ kubectl -n nenhum-centavo get experimentos -w
 
 **`kill -9`, e não só apagar o pod.** Ao apagar um pod, o Kubernetes ainda avisa o processo e dá um instante para ele terminar. O sinal 9 não avisa. O experimento 2 apaga o pod mesmo assim, para exercitar a reposição. ([`Agressor`](operador/src/main/java/nenhumcentavo/operador/Agressor.java))
 
-**O operador também pode morrer.** O andamento fica no status do experimento, dentro do cluster. Um operador novo lê o status e continua de onde o anterior parou. ([`ExperimentoReconciler`](operador/src/main/java/nenhumcentavo/operador/ExperimentoReconciler.java))
+**Servidor congelado não segura o dinheiro dos outros.** Um processo parado mantém a transação aberta e as contas travadas. Depois de três segundos assim, o PostgreSQL encerra a transação e solta as contas. Quando o servidor acorda, o commit dele falha, e o cliente já repetiu o pedido em outra réplica. ([`TransferidorSeguro`](banco/src/main/java/nenhumcentavo/banco/TransferidorSeguro.java))
+
+**O livro-razão só cresce.** Um gatilho no PostgreSQL recusa alterar ou apagar lançamentos, mesmo que o pedido venha do próprio banco. ([`V2`](banco/src/main/resources/db/migration/V2__livro_so_cresce.sql))
+
+**O status HTTP diz se vale a pena repetir.** 503 pede outra tentativa com a mesma chave. 4xx é definitivo. Trocar um pelo outro faria o cliente desistir de um pedido que pode ter sido executado, ou repetir para sempre um que nunca vai passar.
+
+**O operador também pode morrer.** Há duas réplicas e só a líder trabalha. Antes de cada golpe ela anota a vítima no status do experimento. Quem retoma lê a anotação, vê se a vítima já caiu e não perde nem repete a conta. O experimento 6 é o operador apagando os próprios pods. ([`ExperimentoReconciler`](operador/src/main/java/nenhumcentavo/operador/ExperimentoReconciler.java))
 
 **Permissão mínima.** O operador só alcança o próprio namespace. Os contêineres rodam sem root, sob o perfil `restricted` do Kubernetes, e só o banco fala com o PostgreSQL.
+
+**Golpe só conta com prova.** O operador espera ver o contêiner trocar de identificador ou o pod sumir. No congelamento, a prova é o comando ter congelado e soltado os processos sem erro. ([`Agressor`](operador/src/main/java/nenhumcentavo/operador/Agressor.java))
 
 **Sem golpe, sem aprovação.** Se nada foi derrubado ou nenhuma transferência passou, o veredito é `Inconclusivo`. ([`Juiz`](operador/src/main/java/nenhumcentavo/operador/Juiz.java))
 
 ## Limites
 
-- O PostgreSQL tem uma instância só. O experimento 3 mata os processos dele e prova que ele se recupera, mas não cobre perda de disco nem troca para uma réplica.
-- A retomada do operador depois de uma queda está no código, mas nenhum experimento derruba o operador ainda.
+- O PostgreSQL tem uma instância só. O experimento 3 mostra que ele se recupera de um `kill -9`, mas ninguém transfere enquanto ele volta. Também não cobre perda de disco nem troca para uma réplica.
 - Não há simulação de rede lenta ou partida ao meio.
 - Passar no ataque é evidência, não prova formal: um defeito raro pode não aparecer em um minuto e meio.
+- O banco usa no PostgreSQL o mesmo usuário que cria as tabelas. Em produção seriam dois, e o da aplicação não poderia desligar o gatilho do livro-razão.
 - É um laboratório. A API não tem autenticação e a senha do banco está no repositório de propósito, para um cluster que só existe na máquina de quem roda.
 
 ## Testes
 
-`mvn verify`, com Java 25 e Docker ligado. Os testes do banco usam um PostgreSQL real via Testcontainers e incluem a mesma chave enviada trinta vezes em paralelo e centenas de transferências cruzadas entre duas contas.
+`mvn verify`, com Java 25 e Docker ligado. Os testes do banco usam um PostgreSQL real via Testcontainers e incluem a mesma chave enviada trinta vezes em paralelo, centenas de transferências cruzadas entre duas contas e um servidor que congela antes do commit. Os do operador criam um operador novo a cada passo, como se o anterior tivesse morrido.
+
+O CI também analisa o código com CodeQL e procura falhas conhecidas nas três imagens. Imagens de base e actions são fixadas pelo hash, e o Dependabot propõe as atualizações.
+
+## Acompanhar
+
+O banco publica métricas para o Prometheus na porta 8081, separada da API, e registra os logs em JSON no formato ECS:
+
+```bash
+kubectl -n nenhum-centavo port-forward deployment/banco 8081
+curl -s localhost:8081/actuator/prometheus | grep banco_transferencias
+```
 
 ## Licença
 
