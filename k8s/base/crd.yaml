@@ -51,7 +51,7 @@ spec:
                   minLength: 1
                 golpe:
                   type: string
-                  description: Processo mata com sinal 9 dentro do contêiner. Pod apaga o pod inteiro. Pausa congela os processos e depois os solta.
+                  description: Processo mata tudo no contêiner com sinal 9 e só conta se o contêiner reiniciar. Pod apaga o pod inteiro. Pausa congela os processos e depois os solta.
                   enum: [Processo, Pod, Pausa]
                   default: Processo
                 duracaoSegundos:

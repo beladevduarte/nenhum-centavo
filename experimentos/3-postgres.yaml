@@ -1,4 +1,4 @@
-# kill -9 nos processos do PostgreSQL. Ele se recupera pelo WAL.
+# kill -9 no PostgreSQL inteiro. O contêiner reinicia e ele se recupera pelo WAL.
 apiVersion: beladevduarte.github.io/v1
 kind: Experimento
 metadata:

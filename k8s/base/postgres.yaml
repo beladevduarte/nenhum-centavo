@@ -25,6 +25,9 @@ spec:
         app: postgres
     spec:
       automountServiceAccountToken: false
+      # Sem isto o processo principal do PostgreSQL seria o número 1, imune ao
+      # kill -9 de dentro do contêiner, e o experimento 3 só mataria os filhos dele.
+      shareProcessNamespace: true
       securityContext:
         runAsNonRoot: true
         runAsUser: 70

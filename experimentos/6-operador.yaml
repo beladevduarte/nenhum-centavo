@@ -1,4 +1,4 @@
-# kill -9 no próprio operador. Quem retomar tem que contar os golpes certo e dar o veredito.
+# Apaga os pods do próprio operador. A réplica reserva assume, continua a conta e dá o veredito.
 apiVersion: beladevduarte.github.io/v1
 kind: Experimento
 metadata:
@@ -6,6 +6,7 @@ metadata:
 spec:
   servico: banco
   alvo: operador
-  golpe: Processo
+  # Com kill -9 o líder volta em segundos e retoma o posto. Apagar o pod obriga a troca.
+  golpe: Pod
   duracaoSegundos: 90
   intervaloSegundos: 15
