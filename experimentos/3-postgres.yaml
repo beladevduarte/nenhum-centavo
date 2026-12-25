@@ -7,5 +7,7 @@ spec:
   servico: banco
   alvo: postgres
   golpe: Processo
-  duracaoSegundos: 90
-  intervaloSegundos: 15
+  # O Kubernetes espera 10, 20, 40 segundos entre reinícios seguidos.
+  # Com intervalo curto não sobraria tempo para transferir entre as quedas.
+  duracaoSegundos: 120
+  intervaloSegundos: 30
