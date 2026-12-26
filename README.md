@@ -132,4 +132,4 @@ curl -s localhost:8081/actuator/prometheus | grep banco_transferencias
 
 ## Licença
 
-[MIT](LICENSE)
+Todos os direitos reservados. O código está público para leitura e avaliação; para reutilizar, peça autorização. Veja o arquivo [LICENSE](LICENSE).
