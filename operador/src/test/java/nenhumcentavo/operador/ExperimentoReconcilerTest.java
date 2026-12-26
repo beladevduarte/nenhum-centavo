@@ -1,6 +1,7 @@
 package nenhumcentavo.operador;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,6 +38,8 @@ class ExperimentoReconcilerTest {
     final RelogioDeMao relogio = new RelogioDeMao();
     final AgressorFalso agressor = new AgressorFalso();
     final CargaFalsa carga = new CargaFalsa();
+    /** O livro antes da carga e depois dela. */
+    Optional<Relatos.Banco> antes = Optional.of(new Relatos.Banco(0, 0, 0, 0, 0, 0));
     Optional<Relatos.Banco> banco = Optional.of(new Relatos.Banco(10, 500, 500, 0, 0, 0));
     Experimento experimento;
 
@@ -57,6 +60,10 @@ class ExperimentoReconcilerTest {
     void vaiAteOVeredito() throws Exception {
         passo();
         assertEquals(Fase.Preparando, status().getFase());
+        passo();
+        assertFalse(carga.criada, "a foto do livro precisa estar gravada antes da carga");
+        passo();
+        assertTrue(carga.criada);
 
         carga.pod = pod("Running", null);
         passo();
@@ -176,9 +183,67 @@ class ExperimentoReconcilerTest {
         assertEquals(Veredito.Inconclusivo, status().getVeredito());
     }
 
+    /** O livro é um só: o rombo de um experimento anterior não pode reprovar o seguinte. */
+    @Test
+    void julgaSoOQueMudouDuranteOExperimento() throws Exception {
+        antes = Optional.of(new Relatos.Banco(50, 1_000, 900, 3, 2, 4));
+        banco = Optional.of(new Relatos.Banco(60, 1_500, 1_400, 3, 2, 4));
+        terminarAtaque();
+        assertEquals(Veredito.Aprovado, status().getVeredito());
+        assertEquals(0, status().getCentavosSumidos());
+        assertEquals(0, status().getCobrancasEmDobro());
+    }
+
+    @Test
+    void romboNovoReprovaMesmoComRomboAntigo() throws Exception {
+        antes = Optional.of(new Relatos.Banco(50, 1_000, 900, 3, 2, 4));
+        banco = Optional.of(new Relatos.Banco(60, 1_500, 1_399, 3, 2, 4));
+        terminarAtaque();
+        assertEquals(Veredito.Reprovado, status().getVeredito());
+        assertEquals(1, status().getCentavosSumidos());
+    }
+
+    @Test
+    void cargaQueOKubernetesRecusaTerminaComVeredito() throws Exception {
+        passo();
+        passo();
+        carga.recusada = true;
+        assertThrows(IllegalStateException.class, this::passo);
+
+        relogio.avancar(600);
+        passo();
+        assertEquals(Veredito.Inconclusivo, status().getVeredito());
+    }
+
+    @Test
+    void bancoForaDoArAntesDaCargaTerminaComVeredito() throws Exception {
+        antes = Optional.empty();
+        passo();
+        passo();
+        passo();
+        assertFalse(carga.criada);
+
+        relogio.avancar(600);
+        passo();
+        assertEquals(Veredito.Inconclusivo, status().getVeredito());
+    }
+
+    private void terminarAtaque() throws Exception {
+        comecarAtaque();
+        passo();
+        passo();
+        relogio.avancar(31);
+        passo();
+        carga.pod = pod("Succeeded", RELATO);
+        passo();
+    }
+
     private void comecarAtaque() throws Exception {
         carga.pod = pod("Running", null);
         passo();
+        passo();
+        passo();
+        assertEquals(Fase.Atacando, status().getFase());
         relogio.avancar(10);
     }
 
@@ -186,7 +251,7 @@ class ExperimentoReconcilerTest {
         var auditoria = new Auditoria() {
             @Override
             Optional<Relatos.Banco> pedir(String servico) {
-                return banco;
+                return carga.criada ? banco : antes;
             }
         };
         // Ida e volta por JSON, como o status que passa pelo Kubernetes.
@@ -238,6 +303,8 @@ class ExperimentoReconcilerTest {
     static class CargaFalsa extends TarefaDeCarga {
 
         Pod pod;
+        boolean criada;
+        boolean recusada;
 
         CargaFalsa() {
             super(null, "carga:teste");
@@ -245,6 +312,10 @@ class ExperimentoReconcilerTest {
 
         @Override
         void criar(Experimento experimento) {
+            if (recusada) {
+                throw new IllegalStateException("o Kubernetes recusou o Job");
+            }
+            criada = true;
         }
 
         @Override

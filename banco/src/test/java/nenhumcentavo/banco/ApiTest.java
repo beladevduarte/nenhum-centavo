@@ -65,6 +65,20 @@ class ApiTest {
         jdbc.sql("delete from conta where id = :id").param("id", cheia).update();
     }
 
+    /** Cortar a fração moveria um valor diferente do que foi pedido. */
+    @Test
+    void centavoQuebradoERecusadoEmVezDeCortado() throws Exception {
+        long ana = conta(1_000);
+        long bia = conta(0);
+
+        var resposta = post("/transferencias", "{\"chave\":\"%s\",\"origem\":%d,\"destino\":%d,\"centavos\":100.9}"
+                .formatted(UUID.randomUUID(), ana, bia));
+
+        assertThat(resposta.statusCode()).isEqualTo(400);
+        assertThat(get(porta, "/contas/" + ana).body()).contains("\"centavos\":1000");
+        assertThat(post("/contas", "{\"titular\":\"Meia\",\"centavos\":10.5}").statusCode()).isEqualTo(400);
+    }
+
     @Test
     void sondasNaPortaDaApiEMetricasSoNaDeGestao() throws Exception {
         transferir(UUID.randomUUID(), conta(100), conta(0), 1);

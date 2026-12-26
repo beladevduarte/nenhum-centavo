@@ -16,12 +16,15 @@ public class Situacao {
 
     private Fase fase;
     private String inicio;
+    /** Como o livro estava antes da carga. O veredito olha só o que mudou depois. */
+    private Relatos.Banco antes;
     private String ultimoGolpe;
     /** Quem vai apanhar: anotado antes do golpe, apagado depois da prova. */
     private String vitima;
     private String vitimaConteiner;
     private Integer golpes;
     private Long confirmadas;
+    private Long recusadas;
     private Long retentativas;
     private Long semResposta;
     private Long p99Milis;
@@ -46,6 +49,14 @@ public class Situacao {
 
     public void setInicio(String inicio) {
         this.inicio = inicio;
+    }
+
+    public Relatos.Banco getAntes() {
+        return antes;
+    }
+
+    public void setAntes(Relatos.Banco antes) {
+        this.antes = antes;
     }
 
     public String getUltimoGolpe() {
@@ -86,6 +97,14 @@ public class Situacao {
 
     public void setConfirmadas(Long confirmadas) {
         this.confirmadas = confirmadas;
+    }
+
+    public Long getRecusadas() {
+        return recusadas;
+    }
+
+    public void setRecusadas(Long recusadas) {
+        this.recusadas = recusadas;
     }
 
     public Long getRetentativas() {

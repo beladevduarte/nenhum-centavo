@@ -24,12 +24,14 @@ class Auditor {
                   (select coalesce(sum(saldo), 0) from conta) as encontrados,
                   (select count(*) - count(distinct chave) from transferencia) as em_dobro,
                   (select count(*) from conta c
-                    where c.saldo <> c.saldo_inicial
-                      + (select coalesce(sum(l.valor), 0) from lancamento l where l.conta = c.id)) as divergentes,
-                  (select count(*) from transferencia t
-                    where not exists (
-                      select 1 from lancamento l where l.transferencia = t.id
-                      having count(*) = 2 and sum(l.valor) = 0 and max(l.valor) = t.valor)) as tortas
+                    left join (select conta, sum(valor) as total from lancamento group by conta) l on l.conta = c.id
+                    where c.saldo <> c.saldo_inicial + coalesce(l.total, 0)) as divergentes,
+                  (select count(*) from (
+                    select t.id from transferencia t left join lancamento l on l.transferencia = t.id
+                    group by t.id
+                    having count(l.id) <> 2
+                      or count(*) filter (where l.conta = t.origem and l.valor = -t.valor) <> 1
+                      or count(*) filter (where l.conta = t.destino and l.valor = t.valor) <> 1) torta) as tortas
                 """)
                 .query((linha, n) -> new Auditoria(
                         linha.getLong("transferencias"),

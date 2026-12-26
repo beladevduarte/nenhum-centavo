@@ -42,10 +42,29 @@ class JuizTest {
                 Juiz.julgar(5, new Relatos.Cliente(100, 0, 0, 7, 1, 20, 900), LIVRO_FECHADO).veredito());
     }
 
+    /** Um serviço que responde uma auditoria vazia não pode ser aprovado. */
+    @Test
+    void confirmarMaisDoQueEstaGravadoReprova() {
+        assertEquals(Veredito.Reprovado,
+                Juiz.julgar(5, CLIENTE_SATISFEITO, new Relatos.Banco(0, 0, 0, 0, 0, 0)).veredito());
+    }
+
+    @Test
+    void gravarSemOClienteSaberReprova() {
+        var gravouUmaAMais = new Relatos.Banco(101, 5_000, 5_000, 0, 0, 0);
+
+        assertEquals(Veredito.Reprovado, Juiz.julgar(5, CLIENTE_SATISFEITO, gravouUmaAMais).veredito());
+        // Quem ficou sem resposta não sabe se foi executado: aí uma a mais é possível.
+        var sentenca = Juiz.julgar(5, new Relatos.Cliente(100, 0, 1, 7, 0, 20, 900), gravouUmaAMais);
+        assertEquals(Veredito.Aprovado, sentenca.veredito());
+        assertTrue(sentenca.motivo().contains("1 pedidos ficaram sem resposta"));
+    }
+
     @Test
     void semGolpeOuSemTransferenciaNaoProvaNada() {
         assertEquals(Veredito.Inconclusivo, Juiz.julgar(0, CLIENTE_SATISFEITO, LIVRO_FECHADO).veredito());
         assertEquals(Veredito.Inconclusivo,
-                Juiz.julgar(5, new Relatos.Cliente(0, 0, 0, 0, 0, 0, 0), LIVRO_FECHADO).veredito());
+                Juiz.julgar(5, new Relatos.Cliente(0, 0, 0, 0, 0, 0, 0),
+                        new Relatos.Banco(0, 5_000, 5_000, 0, 0, 0)).veredito());
     }
 }

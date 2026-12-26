@@ -1,6 +1,7 @@
 package nenhumcentavo.operador;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.fabric8.kubernetes.api.model.Pod;
@@ -30,6 +31,22 @@ class TarefaDeCargaTest {
         var variaveis = job.getSpec().getTemplate().getSpec().getContainers().getFirst().getEnv();
         assertTrue(variaveis.stream().anyMatch(v -> "http://banco:8080".equals(v.getValue())));
         assertTrue(variaveis.stream().anyMatch(v -> "75".equals(v.getValue())));
+    }
+
+    @Test
+    void jobDeUmExperimentoApagadoNaoServeParaONovo() {
+        Experimento antigo = new Experimento();
+        antigo.getMetadata().setName("teste");
+        antigo.getMetadata().setUid("uid-1");
+        antigo.setSpec(new Especificacao());
+        Experimento novo = new Experimento();
+        novo.getMetadata().setName("teste");
+        novo.getMetadata().setUid("uid-2");
+        var job = new TarefaDeCarga(null, "carga:teste").montar(antigo);
+
+        assertTrue(TarefaDeCarga.pertence(job, antigo));
+        assertFalse(TarefaDeCarga.pertence(job, novo));
+        assertFalse(TarefaDeCarga.pertence(null, novo));
     }
 
     @Test

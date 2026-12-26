@@ -1,6 +1,7 @@
 package nenhumcentavo.carga;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -87,6 +88,17 @@ class CargaTest {
 
         assertTrue(resultado.confirmadas() > 0);
         assertEquals(resultado.confirmadas(), resultado.confirmadasSumidas());
+    }
+
+    /** Só 204 e 404 respondem à pergunta. Qualquer outra resposta não prova que a transferência existe. */
+    @Test
+    void respostaEstranhaNaConferenciaNaoContaComoGravada() throws Exception {
+        servidor.createContext("/transferencias", troca -> responder(troca, 400));
+
+        try (Cliente cliente = new Cliente(endereco)) {
+            assertThrows(IllegalStateException.class,
+                    () -> cliente.sumiu(UUID.randomUUID(), Instant.now().plusSeconds(5)));
+        }
     }
 
     @Test
