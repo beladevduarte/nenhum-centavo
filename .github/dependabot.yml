@@ -15,3 +15,15 @@ updates:
     schedule: {interval: monthly}
     groups:
       imagens: {patterns: ['*']}
+    ignore:
+      # Trocar a versão principal do PostgreSQL exige migrar os dados, e a do Java
+      # precisa mudar junto com o pom.xml. As duas são feitas à mão.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # A versão do Java fica no meio da tag do Maven, onde a regra acima não a vê.
+      # O digest da tag atual continua sendo atualizado.
+      - dependency-name: maven
+        update-types:
+          - 'version-update:semver-major'
+          - 'version-update:semver-minor'
+          - 'version-update:semver-patch'
