@@ -4,6 +4,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  jackson:
+    deserialization:
+      # Sem isto, um pedido de 100.9 centavos viraria um de 100 sem ninguém avisar.
+      accept-float-as-int: false
   datasource:
     url: ${BANCO_URL:jdbc:postgresql://localhost:5432/banco}
     username: ${BANCO_USUARIO:banco}

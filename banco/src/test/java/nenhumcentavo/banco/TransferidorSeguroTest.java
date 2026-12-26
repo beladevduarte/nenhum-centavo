@@ -40,7 +40,8 @@ class TransferidorSeguroTest {
 
     @BeforeEach
     void prepararContas() {
-        jdbc.sql("truncate conta, transferencia, lancamento restart identity cascade").update();
+        // O livro não aceita nem ser esvaziado, então a limpeza desliga os gatilhos.
+        semGatilhos("truncate conta, transferencia, lancamento restart identity cascade");
         ana = conta(10_000);
         bia = conta(10_000);
     }
@@ -128,14 +129,21 @@ class TransferidorSeguroTest {
     @Test
     void auditoriaPercebeLancamentoApagado() {
         transferidor.transferir(new Pedido(UUID.randomUUID(), ana, bia, 100L));
-        jdbc.sql("alter table lancamento disable trigger lancamento_so_cresce").update();
-        try {
-            jdbc.sql("delete from lancamento where valor < 0").update();
-        } finally {
-            jdbc.sql("alter table lancamento enable trigger lancamento_so_cresce").update();
-        }
+        semGatilhos("delete from lancamento where valor < 0");
 
         assertThat(auditor.auditar().transferenciasTortas()).isEqualTo(1);
+    }
+
+    /** O total fecha e os saldos batem com o livro, mas quem recebeu não foi o destino. */
+    @Test
+    void auditoriaPercebeCreditoNaContaErrada() {
+        long caio = conta(0);
+        transferidor.transferir(new Pedido(UUID.randomUUID(), ana, bia, 100L));
+        semGatilhos("update lancamento set conta = %d where valor > 0".formatted(caio));
+        jdbc.sql("update conta set saldo = saldo - 100 where id = :id").param("id", bia).update();
+        jdbc.sql("update conta set saldo = saldo + 100 where id = :id").param("id", caio).update();
+
+        assertThat(auditor.auditar()).isEqualTo(new Auditoria(1, 20_000, 20_000, 0, 0, 1));
     }
 
     @Test
@@ -144,7 +152,8 @@ class TransferidorSeguroTest {
 
         for (String comando : List.of(
                 "update lancamento set valor = valor * 2", "delete from lancamento",
-                "update transferencia set valor = 1", "delete from transferencia")) {
+                "update transferencia set valor = 1", "delete from transferencia",
+                "truncate lancamento", "truncate conta cascade")) {
             assertThatThrownBy(() -> jdbc.sql(comando).update()).hasStackTraceContaining("só aceita inclusões");
         }
         conferirLivro(1);
@@ -179,6 +188,18 @@ class TransferidorSeguroTest {
         assertThat(transferidor.transferir(congelado).repetida()).isFalse();
         assertThat(saldo(ana)).isEqualTo(9_000);
         conferirLivro(1);
+    }
+
+    private void semGatilhos(String comando) {
+        transacao.executeWithoutResult(status -> {
+            for (String tabela : List.of("lancamento", "transferencia")) {
+                jdbc.sql("alter table " + tabela + " disable trigger user").update();
+            }
+            jdbc.sql(comando).update();
+            for (String tabela : List.of("lancamento", "transferencia")) {
+                jdbc.sql("alter table " + tabela + " enable trigger user").update();
+            }
+        });
     }
 
     private static void dormir(long milis) {

@@ -57,18 +57,31 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
         };
     }
 
-    private UpdateControl<Experimento> preparar(Experimento experimento, Situacao situacao) {
-        carga.criar(experimento);
+    private UpdateControl<Experimento> preparar(Experimento experimento, Situacao situacao)
+            throws InterruptedException {
+        // O início fica gravado antes de qualquer passo que possa falhar. Sem ele não há
+        // prazo, e um Job que o Kubernetes recusa deixaria o experimento parado para sempre.
         if (situacao.getInicio() == null) {
+            situacao.setFase(Fase.Preparando);
             situacao.setInicio(relogio.instant().toString());
             situacao.setGolpes(0);
+            return UpdateControl.patchStatus(soStatus(experimento, situacao)).reschedule();
         }
         if (passouDoPrazo(experimento, situacao)) {
-            return encerrar(experimento, situacao, Veredito.Inconclusivo, "A carga não começou a tempo");
+            return encerrar(experimento, situacao, Veredito.Inconclusivo, "O banco ou a carga não começou a tempo");
         }
+        // Também gravado antes de criar a carga: depois dela, a foto já sairia com transferências novas.
+        if (situacao.getAntes() == null) {
+            Optional<Relatos.Banco> antes = auditoria.pedir(experimento.getSpec().getServico());
+            if (antes.isEmpty()) {
+                return UpdateControl.<Experimento>noUpdate().rescheduleAfter(Duration.ofSeconds(1));
+            }
+            situacao.setAntes(antes.get());
+            return UpdateControl.patchStatus(soStatus(experimento, situacao)).reschedule();
+        }
+        carga.criar(experimento);
         if (carga.pod(experimento).filter(TarefaDeCarga::comecou).isEmpty()) {
-            situacao.setFase(Fase.Preparando);
-            return gravar(experimento, situacao, Duration.ofSeconds(1));
+            return UpdateControl.<Experimento>noUpdate().rescheduleAfter(Duration.ofSeconds(1));
         }
         log.info("{}: carga em andamento, começando o ataque", experimento.getMetadata().getName());
         situacao.setFase(Fase.Atacando);
@@ -143,12 +156,14 @@ class ExperimentoReconciler implements Reconciler<Experimento> {
         if (cliente.isEmpty()) {
             return encerrar(experimento, situacao, Veredito.Inconclusivo, "A carga falhou, veja o log do Job");
         }
-        Optional<Relatos.Banco> banco = auditoria.pedir(experimento.getSpec().getServico());
+        Optional<Relatos.Banco> banco = auditoria.pedir(experimento.getSpec().getServico())
+                .map(depois -> depois.desde(situacao.getAntes()));
         if (banco.isEmpty()) {
             return UpdateControl.<Experimento>noUpdate().rescheduleAfter(Duration.ofSeconds(2));
         }
 
         situacao.setConfirmadas(cliente.get().confirmadas());
+        situacao.setRecusadas(cliente.get().recusadas());
         situacao.setRetentativas(cliente.get().retentativas());
         situacao.setSemResposta(cliente.get().semResposta());
         situacao.setConfirmadasSumidas(cliente.get().confirmadasSumidas());

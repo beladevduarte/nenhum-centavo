@@ -17,6 +17,17 @@ final class Relatos {
         long centavosSumidos() {
             return centavosEsperados - centavosEncontrados;
         }
+
+        /** Só o que mudou desde a outra auditoria. O livro guarda também os experimentos anteriores. */
+        Banco desde(Banco antes) {
+            return new Banco(
+                    transferencias - antes.transferencias,
+                    centavosEsperados - antes.centavosEsperados,
+                    centavosEncontrados - antes.centavosEncontrados,
+                    cobrancasEmDobro - antes.cobrancasEmDobro,
+                    contasDivergentes - antes.contasDivergentes,
+                    transferenciasTortas - antes.transferenciasTortas);
+        }
     }
 
     private Relatos() {

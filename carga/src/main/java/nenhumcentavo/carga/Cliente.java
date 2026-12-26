@@ -63,7 +63,11 @@ class Cliente implements AutoCloseable {
         if (resposta == null) {
             throw new IllegalStateException("O banco não voltou a tempo da conferência");
         }
-        return resposta.statusCode() == 404;
+        return switch (resposta.statusCode()) {
+            case 204 -> false;
+            case 404 -> true;
+            default -> throw new IllegalStateException("Resposta inesperada na conferência: " + resposta.statusCode());
+        };
     }
 
     long retentativas() {

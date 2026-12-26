@@ -29,6 +29,9 @@ spec:
         openAPIV3Schema:
           type: object
           required: [spec]
+          x-kubernetes-validations:
+            - rule: self.metadata.name.size() <= 57
+              message: O nome pode ter até 57 caracteres. O Job acrescenta "-carga" e o limite dele é 63.
           properties:
             spec:
               type: object
@@ -57,7 +60,8 @@ spec:
                 duracaoSegundos:
                   type: integer
                   minimum: 10
-                  maximum: 3600
+                  # A carga guarda cada confirmação na memória para conferir no fim.
+                  maximum: 900
                   default: 60
                 intervaloSegundos:
                   type: integer
@@ -79,11 +83,22 @@ spec:
               properties:
                 fase: {type: string}
                 inicio: {type: string, format: date-time}
+                antes:
+                  type: object
+                  description: Auditoria feita antes da carga. O veredito olha só o que mudou depois dela.
+                  properties:
+                    transferencias: {type: integer, format: int64}
+                    centavosEsperados: {type: integer, format: int64}
+                    centavosEncontrados: {type: integer, format: int64}
+                    cobrancasEmDobro: {type: integer, format: int64}
+                    contasDivergentes: {type: integer, format: int64}
+                    transferenciasTortas: {type: integer, format: int64}
                 ultimoGolpe: {type: string, format: date-time}
                 vitima: {type: string}
                 vitimaConteiner: {type: string}
                 golpes: {type: integer}
                 confirmadas: {type: integer, format: int64}
+                recusadas: {type: integer, format: int64}
                 retentativas: {type: integer, format: int64}
                 semResposta: {type: integer, format: int64}
                 p99Milis: {type: integer, format: int64}

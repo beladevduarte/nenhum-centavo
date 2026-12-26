@@ -90,7 +90,7 @@ kubectl -n nenhum-centavo get experimentos -w
 
 **Servidor congelado não segura o dinheiro dos outros.** Um processo parado mantém a transação aberta e as contas travadas. Depois de três segundos assim, o PostgreSQL encerra a transação e solta as contas. Quando o servidor acorda, o commit dele falha, e o cliente já repetiu o pedido em outra réplica. ([`TransferidorSeguro`](banco/src/main/java/nenhumcentavo/banco/TransferidorSeguro.java))
 
-**O livro-razão só cresce.** Um gatilho no PostgreSQL recusa alterar ou apagar lançamentos, mesmo que o pedido venha do próprio banco. ([`V2`](banco/src/main/resources/db/migration/V2__livro_so_cresce.sql))
+**O livro-razão só cresce.** Gatilhos no PostgreSQL recusam alterar, apagar ou esvaziar os lançamentos, mesmo que o pedido venha do próprio banco. ([`V2`](banco/src/main/resources/db/migration/V2__livro_so_cresce.sql) e [`V3`](banco/src/main/resources/db/migration/V3__livro_nao_se_esvazia.sql))
 
 **O status HTTP diz se vale a pena repetir.** 503 pede outra tentativa com a mesma chave. 4xx é definitivo. Trocar um pelo outro faria o cliente desistir de um pedido que pode ter sido executado, ou repetir para sempre um que nunca vai passar.
 
@@ -100,6 +100,10 @@ kubectl -n nenhum-centavo get experimentos -w
 
 **Golpe só conta com prova.** O operador espera ver o contêiner trocar de identificador ou o pod sumir. No congelamento, a prova é o comando ter congelado e soltado os processos sem erro. ([`Agressor`](operador/src/main/java/nenhumcentavo/operador/Agressor.java))
 
+**Os dois lados precisam contar a mesma história.** O operador compara o que o cliente viu com o que está gravado. Uma transferência confirmada que não existe reprova, e uma gravada sem o cliente saber também. ([`Juiz`](operador/src/main/java/nenhumcentavo/operador/Juiz.java))
+
+**Cada experimento responde só por si.** O livro guarda tudo que já passou por ele. O operador audita antes da carga e julga só o que mudou, para um rombo antigo não reprovar o experimento seguinte. ([`ExperimentoReconciler`](operador/src/main/java/nenhumcentavo/operador/ExperimentoReconciler.java))
+
 **Sem golpe, sem aprovação.** Se nada foi derrubado ou nenhuma transferência passou, o veredito é `Inconclusivo`. ([`Juiz`](operador/src/main/java/nenhumcentavo/operador/Juiz.java))
 
 ## Limites
@@ -108,6 +112,7 @@ kubectl -n nenhum-centavo get experimentos -w
 - Não há simulação de rede lenta ou partida ao meio.
 - Passar no ataque é evidência, não prova formal: um defeito raro pode não aparecer em um minuto e meio.
 - O banco usa no PostgreSQL o mesmo usuário que cria as tabelas. Em produção seriam dois, e o da aplicação não poderia desligar o gatilho do livro-razão.
+- Um experimento dura no máximo 15 minutos, porque a carga guarda na memória tudo que foi confirmado para conferir no fim.
 - É um laboratório. A API não tem autenticação e a senha do banco está no repositório de propósito, para um cluster que só existe na máquina de quem roda.
 
 ## Testes

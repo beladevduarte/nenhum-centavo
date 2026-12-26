@@ -33,8 +33,23 @@ class TarefaDeCarga {
     }
 
     Optional<Pod> pod(Experimento experimento) {
-        return kubernetes.pods().inNamespace(experimento.getMetadata().getNamespace())
-                .withLabel("job-name", nome(experimento)).list().getItems().stream().findFirst();
+        String namespace = experimento.getMetadata().getNamespace();
+        Job job = kubernetes.batch().v1().jobs().inNamespace(namespace).withName(nome(experimento)).get();
+        if (!pertence(job, experimento)) {
+            return Optional.empty();
+        }
+        return kubernetes.pods().inNamespace(namespace)
+                .withLabel("batch.kubernetes.io/controller-uid", job.getMetadata().getUid())
+                .list().getItems().stream().findFirst();
+    }
+
+    /**
+     * Quem apaga um experimento e cria outro com o mesmo nome pode encontrar o
+     * Job antigo ainda de saída. O relato dele não vale para o experimento novo.
+     */
+    static boolean pertence(Job job, Experimento experimento) {
+        return job != null && job.getMetadata().getOwnerReferences().stream()
+                .anyMatch(dono -> dono.getUid().equals(experimento.getMetadata().getUid()));
     }
 
     static boolean comecou(Pod pod) {
